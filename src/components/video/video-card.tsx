@@ -21,6 +21,20 @@ interface VideoCardProps {
   onSave?: () => void;
 }
 
+function getThumbnailUrl(video: VideoWithRelations): string {
+  // If bunny_cdn_url exists, use it for thumbnail
+  if (video.bunny_cdn_url) {
+    // Check if it already has a file extension
+    if (video.bunny_cdn_url.includes('.jpg') || video.bunny_cdn_url.includes('.png') || video.bunny_cdn_url.includes('.webp')) {
+      return video.bunny_cdn_url;
+    }
+    // Otherwise append thumbnail.jpg for Bunny.net Stream
+    return `${video.bunny_cdn_url}/thumbnail.jpg`;
+  }
+  // Fallback to placeholder
+  return '/placeholder-video.jpg';
+}
+
 export function VideoCard({
   video,
   videos = [],
@@ -33,9 +47,7 @@ export function VideoCard({
 }: VideoCardProps) {
   const { openVideoModal } = useUIStore();
 
-  const thumbnailUrl = video.bunny_cdn_url
-    ? `${video.bunny_cdn_url}/thumbnail.jpg`
-    : '/placeholder-video.jpg';
+  const thumbnailUrl = getThumbnailUrl(video);
 
   const handleClick = () => {
     openVideoModal(video, videos.length > 0 ? videos : [video], index);

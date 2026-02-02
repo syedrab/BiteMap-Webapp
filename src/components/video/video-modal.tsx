@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import Hls from 'hls.js';
 import { X, ChevronLeft, ChevronRight, Heart, Bookmark, Share2, MapPin, ExternalLink } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,8 @@ export function VideoModal() {
   } = useUIStore();
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  const [videoError, setVideoError] = useState(false);
 
   // Keyboard navigation
   useEffect(() => {
@@ -44,22 +47,100 @@ export function VideoModal() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isVideoModalOpen, nextVideo, prevVideo, closeVideoModal]);
 
-  // Auto-play when video changes
+  // Cleanup HLS instance
   useEffect(() => {
-    if (videoRef.current && isVideoModalOpen) {
-      videoRef.current.play().catch(() => {
-        // Autoplay failed, user will need to click play
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+    };
+  }, []);
+
+  // Handle video source changes
+  useEffect(() => {
+    if (!currentVideo || !isVideoModalOpen) return;
+
+    setVideoError(false);
+
+    // Destroy previous HLS instance
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    const video = currentVideo;
+    let videoUrl: string | null = null;
+    let isHls = false;
+
+    // Determine the video URL
+    if (video.bunny_cdn_url) {
+      // Check if it's already a full URL with extension
+      if (video.bunny_cdn_url.includes('.m3u8')) {
+        videoUrl = video.bunny_cdn_url;
+        isHls = true;
+      } else if (video.bunny_cdn_url.includes('.mp4') || video.bunny_cdn_url.includes('.webm')) {
+        videoUrl = video.bunny_cdn_url;
+      } else {
+        // Bunny.net Stream format: use HLS playlist
+        videoUrl = `${video.bunny_cdn_url}/playlist.m3u8`;
+        isHls = true;
+      }
+    } else if (video.source_url) {
+      videoUrl = video.source_url;
+      isHls = video.source_url.includes('.m3u8');
+    }
+
+    if (!videoUrl || !videoRef.current) return;
+
+    const videoElement = videoRef.current;
+
+    if (isHls && Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: true,
       });
+      hlsRef.current = hls;
+
+      hls.loadSource(videoUrl);
+      hls.attachMedia(videoElement);
+
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        videoElement.play().catch(() => {
+          // Autoplay failed
+        });
+      });
+
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal) {
+          console.error('HLS fatal error:', data);
+          // Try fallback to mp4 if HLS fails
+          if (video.bunny_cdn_url && !video.bunny_cdn_url.includes('.')) {
+            const mp4Url = `${video.bunny_cdn_url}/play.mp4`;
+            videoElement.src = mp4Url;
+            videoElement.play().catch(() => {});
+          } else if (video.source_url) {
+            videoElement.src = video.source_url;
+            videoElement.play().catch(() => {});
+          } else {
+            setVideoError(true);
+          }
+        }
+      });
+    } else if (isHls && videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+      // Native HLS support (Safari)
+      videoElement.src = videoUrl;
+      videoElement.play().catch(() => {});
+    } else {
+      // Direct video playback
+      videoElement.src = videoUrl;
+      videoElement.play().catch(() => {});
     }
   }, [currentVideo, isVideoModalOpen]);
 
   if (!currentVideo) return null;
 
   const video = currentVideo;
-  const videoUrl = video.bunny_cdn_url
-    ? `${video.bunny_cdn_url}/play.mp4`
-    : video.source_url;
-
   const canGoPrev = currentVideoIndex > 0;
   const canGoNext = currentVideoIndex < videoQueue.length - 1;
 
@@ -103,19 +184,18 @@ export function VideoModal() {
 
             {/* Video Player */}
             <div className="relative w-full max-w-md aspect-[9/16]">
-              {videoUrl ? (
+              {videoError ? (
+                <div className="w-full h-full flex items-center justify-center text-white">
+                  Video unavailable
+                </div>
+              ) : (
                 <video
                   ref={videoRef}
-                  src={videoUrl}
                   controls
                   className="w-full h-full object-contain"
                   playsInline
                   autoPlay
                 />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-white">
-                  Video unavailable
-                </div>
               )}
             </div>
           </div>

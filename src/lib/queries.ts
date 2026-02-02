@@ -378,3 +378,59 @@ export async function getUberEatsLocation(placeId: string) {
   if (error) throw error;
   return data as UberEatsLocation | null;
 }
+
+// Get nearby videos based on lat/long
+export async function getNearbyVideos(options: {
+  lat: number;
+  lng: number;
+  radiusKm?: number;
+  limit?: number;
+}) {
+  const { lat, lng, radiusKm = 25, limit = 50 } = options;
+
+  // Calculate bounding box (rough approximation)
+  // 1 degree lat ≈ 111km, 1 degree lng varies by latitude
+  const latDelta = radiusKm / 111;
+  const lngDelta = radiusKm / (111 * Math.cos(lat * Math.PI / 180));
+
+  const bounds = {
+    north: lat + latDelta,
+    south: lat - latDelta,
+    east: lng + lngDelta,
+    west: lng - lngDelta,
+  };
+
+  // Get places within bounds
+  const { data: places, error: placesError } = await supabase
+    .from('Places')
+    .select('id')
+    .gte('latitude', bounds.south)
+    .lte('latitude', bounds.north)
+    .gte('longitude', bounds.west)
+    .lte('longitude', bounds.east);
+
+  if (placesError) throw placesError;
+
+  if (!places || places.length === 0) {
+    return [];
+  }
+
+  const placeIds = places.map(p => p.id);
+
+  // Get videos for those places
+  const { data: videos, error: videosError } = await supabase
+    .from('Videos')
+    .select(`
+      *,
+      creator:Creator(*),
+      place:Places(*)
+    `)
+    .in('place_id', placeIds)
+    .eq('status', true)
+    .order('views', { ascending: false })
+    .limit(limit);
+
+  if (videosError) throw videosError;
+
+  return videos as VideoWithRelations[];
+}

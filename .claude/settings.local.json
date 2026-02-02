@@ -5,7 +5,20 @@
       "Bash(npx create-next-app@latest bitemap-webapp --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm --yes)",
       "Bash(npx shadcn@latest add:*)",
       "Bash(npm install:*)",
-      "Bash(npm run build:*)"
+      "Bash(npm run build:*)",
+      "Bash(git commit:*)",
+      "Bash(npx tsc:*)",
+      "Bash(move map \"(app)\\map\")",
+      "Bash(move creator \"(app)\\creator\")",
+      "Bash(move place \"(app)\\place\")",
+      "Bash(move profile \"(app)\\profile\")",
+      "Bash(powershell:*)",
+      "WebFetch(domain:bitemap.fun)",
+      "Bash(tail:*)",
+      "Bash(node check-loc.js:*)",
+      "Bash(ls:*)",
+      "Bash(git remote add:*)",
+      "Bash(git add:*)"
     ],
     "deny": [],
     "ask": []
